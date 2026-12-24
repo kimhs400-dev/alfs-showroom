@@ -1,6 +1,6 @@
 # ALFS 플래그십 3D 쇼룸 (alfs-showroom)
 
-알프스 플래그십 쇼룸 정적 배포본 — **v40** (2026-12-24, deed.page `alfs-showroom-v2` v40과 같은 파일).
+알프스 플래그십 3D 쇼룸 정적 배포본 — **v40** (2026-12-24). 공식 주소: https://alfs-showroom-official.vercel.app/ (deed.page `alfs-showroom-v2` v40과 같은 내용에서 주소·메타만 새 주소로 교체).
 
 - `index.html` — 3D 쇼룸 (Three.js 번들 포함, 외부 빌드 없음)
 - `assets/` — three.min.js · 텍스처 · 음성(9개 언어 mp3) · og 이미지
