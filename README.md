@@ -1,6 +1,6 @@
 # ALFS 플래그십 3D 쇼룸 (alfs-showroom)
 
-알프스 플래그십 3D 쇼룸 정적 배포본 — **v40** (2026-12-24). 공식 주소: https://alfs-showroom-official.vercel.app/ (deed.page `alfs-showroom-v2` v40과 같은 내용에서 주소·메타만 새 주소로 교체).
+알프스 플래그십 3D 쇼룸 정적 배포본 — **v42** (2026-12-26). 공식 주소: https://alfs-showroom-official.vercel.app/ (deed.page `alfs-showroom-v2` v42와 같은 내용 — 주소·메타는 Vercel 본체 주소).
 
 - `index.html` — 3D 쇼룸 (Three.js 번들 포함, 외부 빌드 없음)
 - `assets/` — three.min.js · 텍스처 · 음성(9개 언어 mp3) · og 이미지
@@ -10,6 +10,13 @@
 
 Import Project → 이 저장소(`kimhs400-dev/alfs-showroom`, `main`) → Framework Preset **Other**,
 Build Command 비움, Output Directory **`.`** (루트). `vercel.json` 이 정적 배포를 그대로 처리합니다.
+
+## v42 변경 (2026-12-26)
+
+- 문 클릭 입장 직후 마우스 버튼을 누르지 않아도 hover 만으로 시점이 돌던 버그 수정 — 입장 탭 pointerup 이 `endPointer` 를 막아 `pointers` 맵에 마우스 pointerId 가 남던 문제. `pointermove` 는 마우스 `buttons===0` 이면 눌림 상태를 해제하고 무시, `blur`/`visibilitychange` 에서도 해제
+- 쇼룸 내부 소파 9석(VIP 3인 소파 1 · VIP 1인 암체어 2 · 메인 홀 버건디 암체어 4 · 상담 베이지 암체어 2) 클릭 → 앉기(기존 앉기 UX·좌석 시점 그대로). VIP 3인 소파의 `clickify("vip")` 제거(오륜미네랄 패널이 뜨던 문제) · 테이블 위 미네랄 병 클릭은 기존대로 미네랄 안내
+- VIP 테이스팅 테이블 바스툴 4개 등받이 수정 — 두께 있는 곡면 쉘 + 시트와 연결하는 브라스 지지대 2개, 황동 파이핑 토러스 각도를 쉘 호(th0~th0+bLen)와 일치시킴
+- VIP 좌측 벽면 ORIGIN / BRAND STORY 명판 도슨트 음성 바인딩(`vipOrigin`·`vipPlan`) — 음성 파일(문정 성우 9개 언어) 도착 전에는 요청 없이 조용히 스킵, `ALFS_I18N.audio_new` 에 언어가 등록되면 자동 재생
 
 ## v40 변경 (2026-12-24)
 
