@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- ALFS 쇼룸 v41 (2026-12-26) · 실사감 업그레이드 + 접지 그림자 가우시안 페더링 + 바닥 탭 최대 4.5m + 중문 조기 개방 -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -1444,26 +1445,55 @@ try{
  var rn=ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)||""):"";
  SOFT_GPU=/swiftshader|software|llvmpipe|basic render/i.test(rn);
 }catch(e){}
-renderer.setPixelRatio(SOFT_GPU?0.6:Math.min(window.devicePixelRatio||1,1.35));
+/* 실사감 2026-12-26 : 세로 화면·모바일 기기는 픽셀비율·그림자 해상도·스팟 그림자를 절제한다 */
+var MOBILE_VIEW=((window.innerWidth||1280)<=900)||/Android.+Mobile|iPhone|iPod|Mobile Safari/i.test(navigator.userAgent||"");
+renderer.setPixelRatio(SOFT_GPU?0.6:Math.min(window.devicePixelRatio||1,MOBILE_VIEW?1.15:1.35));
 renderer.shadowMap.enabled=!SOFT_GPU;
-renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.shadowMap.type=T.PCFShadowMap;   /* r186 : PCFSoftShadowMap 제거됨 → PCF(베ogel 디스크) + shadow.radius 로 부드러운 그림자 */
 renderer.toneMapping=T.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
+try{ if("outputColorSpace" in renderer&&T.SRGBColorSpace) renderer.outputColorSpace=T.SRGBColorSpace; }catch(e){}
 var canvas=renderer.domElement;
 canvas.setAttribute("tabindex","0");
 canvas.setAttribute("role","application");
 canvas.setAttribute("aria-label",(window.alfsT?window.alfsT("ALFS 3D 쇼룸. 드래그로 360도 둘러보고, 휠로 확대 축소하고, W A S D와 방향키로 이동합니다."):"ALFS 3D 쇼룸. 드래그로 360도 둘러보고, 휠로 확대 축소하고, W A S D와 방향키로 이동합니다."));
 stage.insertBefore(canvas,stage.firstChild);
 
+/* ===== 실사감 2026-12-26 : 알프스 홀 전용 절차적 환경맵(IBL) =====
+   중립 스튜디오(RoomEnvironment) 대신 이 홀의 실제 광원 분포를 그대로 담는다 —
+   아치 리브 웜화이트 LED 5줄(위) · 좌측 유리문 너머 저녁 하늘(쿨) · 양쪽 아치 진열장 웜 LED ·
+   핀조명 3점 · 폴리시드 네로 마퀴나 바닥의 따뜻한 반사. PMREM 으로 구워 유리·황동·대리석·병에 반사된다. */
+function kingsStudioEnv(r){
+ var es=new T.Scene();
+ es.add(new T.Mesh(new T.BoxGeometry(26,13,30),new T.MeshBasicMaterial({color:0x3a3029,side:T.BackSide})));
+ function ep(w,h,color,x,y,z,rx,ry){
+  var m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:color}));
+  m.position.set(x,y,z); m.rotation.set(rx||0,ry||0,0); es.add(m); return m;
+ }
+ for(var i=0;i<5;i++) ep(20,0.9,0xffe6bd,0,6.05,-10.5+i*4.4,Math.PI/2,0);          /* 천장 아치 리브 LED 5줄 */
+ ep(12,5.0,0xb4c9e0,-12.4,1.8,2.0,0,Math.PI/2);                                     /* 좌측 유리문 저녁 하늘 (쿨) */
+ ep(9,4.5,0xa9c0d8,0,2.0,14.2,0,Math.PI);                                            /* 입구 유리문 너머 저녁 하늘 (쿨) */
+ for(var j=0;j<4;j++){
+  ep(1.9,2.8,0xffdcae, 12.4,2.2,-9.6+j*3.5,0,-Math.PI/2);                           /* 우벽 진열장 웜 LED */
+  ep(1.9,2.8,0xffe2b6,-12.4,2.2,-9.6+j*3.5,0, Math.PI/2);                           /* 좌벽 진열장 웜 LED */
+ }
+ ep(24,28,0x6f6455,0,-6.2,0,-Math.PI/2,0);                                          /* 폴리시드 바닥의 따뜻한 반사 */
+ [[-2.45,-4.85],[2.30,-8.65],[1.05,-10.9]].forEach(function(p){ ep(1.5,1.5,0xfff4dc,p[0],5.95,p[1],Math.PI/2,0); });
+ ep(3.0,2.6,0xffd6a2,1.05,2.2,-14.4,0,0);                                           /* 리셉션 아치 아트월 웜 글로우 */
+ var pm=new T.PMREMGenerator(r);
+ var tex=pm.fromScene(es,0.035,0.1,60).texture;
+ try{ es.traverse(function(o){ if(o.isMesh){ o.geometry.dispose(); o.material.dispose(); } }); }catch(e){}
+ pm.dispose();
+ return tex;
+}
 var scene=new T.Scene();
 scene.background=new T.Color(0x8ea4b8);
 scene.fog=new T.Fog(0x93a7ba,15,52);
 var camera=new T.PerspectiveCamera(56,1.6,0.1,180);
 try{
- if(T.RoomEnvironment&&!SOFT_GPU){
-  var pmrem=new T.PMREMGenerator(renderer);
-  scene.environment=pmrem.fromScene(new T.RoomEnvironment(),0.04).texture;
-  if("environmentIntensity" in scene) scene.environmentIntensity=0.55;
+ if(T.PMREMGenerator&&!SOFT_GPU){
+  scene.environment=kingsStudioEnv(renderer);
+  if("environmentIntensity" in scene) scene.environmentIntensity=1.05;
  }
 }catch(e){}
 
@@ -1543,17 +1573,39 @@ function radialTex(inner,outer){
  return canvasTex(c);
 }
 var glowTex=radialTex("rgba(255,214,150,.85)","rgba(255,214,150,0)");
-var shadowTex=radialTex("rgba(12,7,4,.55)","rgba(12,7,4,0)");
+/* 실사감 v20 : 접지 그림자 텍스처 — 2스톱 선형(가장자리에 기울기가 남아 타원 경계가 보임) 대신
+   다단 가우시안 페더링(σ=0.55R). alpha(r)=0.55·exp(-(r/0.55R)²)·cut(r),
+   cut 은 r 0.66→1.0 에서 3차 스무스스텝으로 0 이 된다(가장자리 기울기 0 → 경계선 없음). */
+var shadowTex=(function(){
+ var N=256, c=mkCanvas(N,N), g=c.getContext("2d");
+ var rg=g.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
+ for(var i=0;i<=24;i++){
+  var r=i/24, cut=1;
+  if(r>0.66){ var u=Math.min(1,(r-0.66)/0.34); cut=1-u*u*(3-2*u); }
+  var a=0.55*Math.exp(-(r/0.55)*(r/0.55))*cut;
+  rg.addColorStop(r,"rgba(12,7,4,"+a.toFixed(4)+")");
+ }
+ g.fillStyle=rg; g.fillRect(0,0,N,N);
+ return canvasTex(c);
+})();
 function glowSprite(x,y,z,s,opacity,parent){
  if(SOFT_GPU) return null;
  var sp=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,opacity:opacity,
   blending:T.AdditiveBlending,depthWrite:false}));
  sp.position.set(x,y,z);sp.scale.set(s,s,1);(parent||scene).add(sp);return sp;
 }
+/* 실사감 v20 : 접지 그림자 — 가우시안 페더 텍스처 위에 넓고 옅은 반사광 그림자 + 안쪽의 좁은 코어 2겹.
+   중심 코어만 은은하고 바깥으로 매끄럽게 0 으로 사라져 '스티커 타원' 경계선이 생기지 않는다. */
 function contactShadow(x,z,w,d,opacity,parent){
  var m=new T.Mesh(new T.PlaneGeometry(w,d),
-  new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:opacity,depthWrite:false}));
- m.rotation.x=-Math.PI/2;m.position.set(x,0.014,z);m.renderOrder=2;(parent||scene).add(m);return m;
+  new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:opacity*0.86,depthWrite:false}));
+ m.rotation.x=-Math.PI/2;m.position.set(x,0.014,z);m.renderOrder=2;(parent||scene).add(m);
+ if(!(parent&&parent.userData&&parent.userData.noAOCore)){
+  var c=new T.Mesh(new T.PlaneGeometry(w*0.60,d*0.60),
+   new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:Math.min(0.6,opacity*0.62),depthWrite:false}));
+  c.rotation.x=-Math.PI/2;c.position.set(x,0.0148,z);c.renderOrder=2;(parent||scene).add(c);
+ }
+ return m;
 }
 
 /* ---------- 조명 : 유리 밖 저녁빛(차가움) + 매장 간접조명(따뜻함) ---------- */
@@ -1563,11 +1615,11 @@ var key=new T.DirectionalLight(0xd8e4f0,1.15); /* 좌측 유리로 들어오는 
 key.position.set(-9,7.5,3);
 if(!SOFT_GPU){
  key.castShadow=true;
- key.shadow.mapSize.set(2048,2048);
+ key.shadow.mapSize.set(MOBILE_VIEW?1024:2048,MOBILE_VIEW?1024:2048);
  key.shadow.camera.left=-9; key.shadow.camera.right=9;
  key.shadow.camera.top=9; key.shadow.camera.bottom=-9;
  key.shadow.camera.near=1; key.shadow.camera.far=26;
- key.shadow.bias=-0.0004;key.shadow.radius=5;
+ key.shadow.bias=-0.0005;key.shadow.radius=MOBILE_VIEW?3:4; key.shadow.normalBias=0.02;
 }
 scene.add(key);
 var shelfLight=new T.PointLight(0xffdfae,23,13,2); shelfLight.position.set(0,2.7,-4.4); scene.add(shelfLight);
@@ -3732,13 +3784,13 @@ var kHallWashTex=(function(){
 
 /* ---------- 기존 재질 → v33 베이크 실사 재질 ---------- */
 MAT.plaster.map=kHallWallTex; MAT.plaster.bumpMap=kHallWallBump; MAT.plaster.bumpScale=0.028;
-MAT.plaster.color.setHex(0xffffff); MAT.plaster.roughness=0.84; MAT.plaster.metalness=0.02; MAT.plaster.envMapIntensity=0.42; MAT.plaster.needsUpdate=true;
+MAT.plaster.color.setHex(0xf8f2e6); MAT.plaster.roughness=0.84; MAT.plaster.metalness=0.02; MAT.plaster.envMapIntensity=0.42; MAT.plaster.needsUpdate=true;
 MAT.plasterDark.map=kHallWallTex; MAT.plasterDark.bumpMap=kHallWallBump; MAT.plasterDark.bumpScale=0.028;
 MAT.plasterDark.color.setHex(0xf4ecdc); MAT.plasterDark.roughness=0.86; MAT.plasterDark.envMapIntensity=0.34; MAT.plasterDark.needsUpdate=true;
 MAT.ceiling.map=kHallCeilTex; MAT.ceiling.bumpMap=kHallWallBump; MAT.ceiling.bumpScale=0.012;
 MAT.ceiling.color.setHex(0xf7f0e2); MAT.ceiling.roughness=0.92; MAT.ceiling.envMapIntensity=0.25; MAT.ceiling.needsUpdate=true;
 MAT.floor.map=kHallFloorTex; MAT.floor.bumpMap=kHallFloorRough; MAT.floor.bumpScale=0.004; MAT.floor.roughnessMap=kHallFloorRough;
-MAT.floor.color.setHex(0xffffff); MAT.floor.roughness=0.92; MAT.floor.metalness=0.08; MAT.floor.envMapIntensity=1.35; MAT.floor.needsUpdate=true;
+MAT.floor.color.setHex(0xf6f0e4); MAT.floor.roughness=0.80; MAT.floor.metalness=0.10; MAT.floor.envMapIntensity=1.85; MAT.floor.needsUpdate=true;
 MAT.wood.color.setHex(0x8a6b4e); MAT.wood.roughness=0.46; MAT.wood.envMapIntensity=0.8; MAT.wood.needsUpdate=true;
 MAT.woodDeep.color.setHex(0x5e4632); MAT.woodDeep.roughness=0.5; MAT.woodDeep.envMapIntensity=0.7; MAT.woodDeep.needsUpdate=true;
 MAT.stone.map=kPlinthTex; MAT.stone.bumpMap=kPlinthBump; MAT.stone.bumpScale=0.008;
@@ -3775,9 +3827,9 @@ var KMAT={
 /* ---------- v4 신규 재질 (킹스시안 : 따뜻한 크림 트래버틴 · 웜 LED · 저반사 유리 · 버건디 · 브론즈) ---------- */
 function kingsTexClone(t,rx,ry){ var c=t.clone(); c.needsUpdate=true; c.wrapS=c.wrapT=T.RepeatWrapping; c.repeat.set(rx,ry); return c; }
 var KMAT_V4={
- vault:new T.MeshStandardMaterial({map:kingsTexClone(kHallCeilTex,0.42,0.42),bumpMap:kingsTexClone(kHallWallBump,0.42,0.42),bumpScale:0.010,color:0xf6eddc,roughness:0.93,metalness:0.02,envMapIntensity:0.30,side:T.DoubleSide}),
- rib:new T.MeshStandardMaterial({map:kingsTexClone(kHallWallTex,0.38,0.38),bumpMap:kingsTexClone(kHallWallBump,0.38,0.38),bumpScale:0.014,color:0xfbf3e4,roughness:0.90,metalness:0.02,envMapIntensity:0.34}),
- travWarm:new T.MeshStandardMaterial({map:kingsTexClone(kHallSqTex,0.65,0.65),bumpMap:kingsTexClone(kHallSqBump,0.65,0.65),bumpScale:0.016,color:0xf4e8d2,roughness:0.88,metalness:0.02,envMapIntensity:0.28}),
+ vault:new T.MeshStandardMaterial({map:kingsTexClone(kHallCeilTex,0.42,0.42),bumpMap:kingsTexClone(kHallWallBump,0.42,0.42),bumpScale:0.010,color:0xf6eddc,roughness:0.93,metalness:0.02,envMapIntensity:0.46,side:T.DoubleSide}),
+ rib:new T.MeshStandardMaterial({map:kingsTexClone(kHallWallTex,0.38,0.38),bumpMap:kingsTexClone(kHallWallBump,0.38,0.38),bumpScale:0.014,color:0xfbf3e4,roughness:0.90,metalness:0.02,envMapIntensity:0.50}),
+ travWarm:new T.MeshStandardMaterial({map:kingsTexClone(kHallSqTex,0.65,0.65),bumpMap:kingsTexClone(kHallSqBump,0.65,0.65),bumpScale:0.016,color:0xf4e8d2,roughness:0.88,metalness:0.02,envMapIntensity:0.40}),
  led:new T.MeshBasicMaterial({color:0xffe9c6,toneMapped:false}),
  ledSoft:new T.MeshBasicMaterial({color:0xffd9a0,transparent:true,opacity:0.17,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}),
  glass:new T.MeshPhysicalMaterial({color:0xdbe7e4,roughness:0.04,metalness:0.0,transparent:true,opacity:0.10,clearcoat:1.0,clearcoatRoughness:0.05,envMapIntensity:2.2,depthWrite:false}),
@@ -3832,12 +3884,14 @@ var KMAT_LEDWASH=new T.MeshBasicMaterial({map:kLedWashTex,transparent:true,opaci
 var KMAT_LEDBLOOM=new T.MeshBasicMaterial({map:kLedBloomTex,transparent:true,opacity:0.32,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false});
 var KMAT_GLASSREF=new T.MeshBasicMaterial({map:kGlassReflTex,transparent:true,opacity:0.15,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false});
 
-/* ---------- 조명 : 밝은 홀 앰비언트 + 핀조명, VIP 는 낮은 조도 ---------- */
-renderer.toneMappingExposure=1.05;
-shelfLight.intensity=52; shelfLight.color.setHex(0xfff0da); shelfLight.distance=26; shelfLight.position.set(-3.4,5.2,-4.2);
-centerLight.intensity=52; centerLight.color.setHex(0xfff0da); centerLight.distance=26; centerLight.position.set(3.4,5.2,-4.2);
-counterLight.intensity=40; counterLight.color.setHex(0xfff3e2); counterLight.distance=24; counterLight.position.set(0,5.2,1.6);
-entryLight.intensity=36; entryLight.color.setHex(0xfff3e2); entryLight.distance=22; entryLight.position.set(-3.2,5.2,2.8);
+/* ---------- 조명 : 밝은 홀 앰비언트 + 핀조명, VIP 는 낮은 조도 ----------
+   실사감 2026-12-26 : 뭉툭한 광원 4개를 낮춰(52/52/40/36 → 40/40/32/28) 바닥·벽이 하얗게 뜨지 않게 하고,
+   핀조명(스팟) 비중을 올려 제품·테이블에 빛 풀이 생기고 그림자가 읽히도록 했다. */
+renderer.toneMappingExposure=1.16;
+shelfLight.intensity=40; shelfLight.color.setHex(0xfff0da); shelfLight.distance=24; shelfLight.position.set(-3.4,5.2,-4.2);
+centerLight.intensity=40; centerLight.color.setHex(0xfff0da); centerLight.distance=24; centerLight.position.set(3.4,5.2,-4.2);
+counterLight.intensity=32; counterLight.color.setHex(0xfff3e2); counterLight.distance=22; counterLight.position.set(0,5.2,1.6);
+entryLight.intensity=28; entryLight.color.setHex(0xfff3e2); entryLight.distance=20; entryLight.position.set(-3.2,5.2,2.8);
 function kingsSpot(x,y,z,tx,ty,tz,color,inten,angle,pen,dist){
  var s=new T.SpotLight(color,inten,dist||14,angle||0.4,pen==null?0.7:pen,1.7);
  s.position.set(x,y,z); s.target.position.set(tx,ty,tz); scene.add(s); scene.add(s.target); return s;
@@ -3862,6 +3916,23 @@ function kingsBoardTex(W,H,draw){ var c=mkCanvas(W,H),g=c.getContext("2d"); draw
 box(14.0,3.1,0.18,KMAT.wall,0,5.45,6.49);                 /* 입구 벽 상부 (상인방 3.9m 위 ~ 7m) — v5 정면 벽면·창은 베이스 블록에서 v5 배치로 교체 */
 box(0.30,KH.h,KH.depth,KMAT.wall,-6.85,KH.h/2,KH.zC);     /* 좌벽 */
 box(0.30,KH.h,KH.depth,KMAT.wall, 6.85,KH.h/2,KH.zC);     /* 우벽 */
+/* 실사감 2026-12-26 : 벽·바닥 경계 앰비언트 오클루전 — 걸레받이 위로 스며드는 옅은 어둠(가짜 AO) */
+var kAoStripTex=(function(){
+ var c=mkCanvas(8,128), g=c.getContext("2d");
+ var gr=g.createLinearGradient(0,128,0,0);
+ gr.addColorStop(0,"rgba(24,15,9,0.62)"); gr.addColorStop(0.26,"rgba(24,15,9,0.30)");
+ gr.addColorStop(0.60,"rgba(24,15,9,0.09)"); gr.addColorStop(1,"rgba(24,15,9,0)");
+ g.fillStyle=gr; g.fillRect(0,0,8,128);
+ return canvasTex(c);
+})();
+var kAoStripMat=new T.MeshBasicMaterial({map:kAoStripTex,transparent:true,opacity:0.85,depthWrite:false,toneMapped:false});
+function kingsBaseAO(len,x,z,ry,h){
+ var m=new T.Mesh(new T.PlaneGeometry(len,h||0.8),kAoStripMat);
+ m.position.set(x,(h||0.8)/2,z); m.rotation.y=ry||0; m.renderOrder=2; scene.add(m); return m;
+}
+kingsBaseAO(15.2,-6.69,KH.zC, Math.PI/2,0.85);   /* 좌벽 안쪽 면 */
+kingsBaseAO(15.2, 6.69,KH.zC,-Math.PI/2,0.85);   /* 우벽 안쪽 면 */
+kingsBaseAO(13.2, 0,KH.zBack+0.02,0,0.85);       /* 뒷벽 */
 function kingsArchShape(w,y0,spring){
  var s=new T.Shape();
  s.moveTo(-w,y0); s.lineTo(w,y0); s.lineTo(w,spring);
@@ -4044,9 +4115,11 @@ function kingsOvalTable(cfg){
  rim.scale.z=kz*1.03; rim.position.y=cfg.topY-0.135; g.add(rim);
  var foot=new T.Mesh(new T.CylinderGeometry(cfg.rx*0.51,cfg.rx*0.53,0.05,44),KMAT_V4.bunched);
  foot.scale.z=kz*1.03; foot.position.y=0.025; g.add(foot);
- kingsOvalSlab(cfg.rx,cfg.rz,0.10,0.016,KMAT.vipMarble,0,cfg.topY,0,g);
- kingsEllipseTube(cfg.rx-0.02,cfg.rz-0.02,0.016,MAT.brass,cfg.topY-0.056,g);
- contactShadow(0,0,cfg.rx*2+1.1,cfg.rz*2+1.1,0.60,g);
+ /* 실사감 v20 : 상판·브론즈 림은 스팟 그림자 맵에 큰 딱딱한 타원(스티커)을 그리지 않는다 —
+    바닥 접지 그림자는 다단 가우시안 페더 contactShadow 가 맡고, 병·명판 등 작은 소품의 그림자는 그대로 남는다. */
+ kingsOvalSlab(cfg.rx,cfg.rz,0.10,0.016,KMAT.vipMarble,0,cfg.topY,0,g).castShadow=false;
+ kingsEllipseTube(cfg.rx-0.02,cfg.rz-0.02,0.016,MAT.brass,cfg.topY-0.056,g).castShadow=false;
+ contactShadow(0,0,cfg.rx*2+0.95,cfg.rz*2+0.95,0.85,g);
  return g;
 }
 kingsTblAG=kingsOvalTable(KTBL_A);
@@ -4079,14 +4152,20 @@ var kBeigeRugTex=(function(){
  g.strokeStyle="rgba(255,250,240,0.55)"; g.lineWidth=2; g.strokeRect(30,30,452,452);
  return canvasTex(c);
 })();
-var kBeigeRugMat=new T.MeshStandardMaterial({map:kBeigeRugTex,bumpMap:fabricTex,bumpScale:0.14,roughness:1,metalness:0.0,envMapIntensity:0.22});
+var kBeigeRugMat=new T.MeshStandardMaterial({map:kBeigeRugTex,color:0xdccfb8,bumpMap:fabricTex,bumpScale:0.14,roughness:1,metalness:0.0,envMapIntensity:0.22});
 var kRugA=plane(5.7,4.3,kBeigeRugMat,-0.15,0.012,-5.5,-Math.PI/2,0); kRugA.receiveShadow=true;
 var kRugB=plane(4.7,3.5,kBeigeRugMat,1.72,0.0115,-9.25,-Math.PI/2,0.05); kRugB.receiveShadow=true;
 /* 중앙 테이블·리셉션 핀조명 (기존 3개 스포트 수 그대로 — 테이블 2 + 리셉션 1) */
 kingsSpotFix(KTBL_A.x,KTBL_A.z-0.35,6.90); kingsSpotFix(KTBL_B.x,KTBL_B.z-0.15,6.92); kingsSpotFix(KREC.x,KREC.z+0.75,6.95);
-kingsSpot(KTBL_A.x,6.55,KTBL_A.z-0.35, KTBL_A.x,KTBL_A.topY,KTBL_A.z, 0xfff0d2, 155, 0.40, 0.85, 15);
-kingsSpot(KTBL_B.x,6.55,KTBL_B.z-0.15, KTBL_B.x,KTBL_B.topY,KTBL_B.z, 0xfff0d2, 145, 0.38, 0.85, 15);
-kingsSpot(KREC.x,6.60,KREC.z+0.75, KREC.x,1.15,KREC.z, 0xffeecf, 130, 0.46, 0.85, 14);
+var kSpotA=kingsSpot(KTBL_A.x,6.55,KTBL_A.z-0.35, KTBL_A.x,KTBL_A.topY,KTBL_A.z, 0xfff0d2, 170, 0.40, 0.85, 15);
+var kSpotB=kingsSpot(KTBL_B.x,6.55,KTBL_B.z-0.15, KTBL_B.x,KTBL_B.topY,KTBL_B.z, 0xfff0d2, 160, 0.38, 0.85, 15);
+var kSpotR=kingsSpot(KREC.x,6.60,KREC.z+0.75, KREC.x,1.15,KREC.z, 0xffeecf, 148, 0.46, 0.85, 14);
+/* 실사감 v20 : v19에서 켰던 테이블·리셉션 스팟 그림자(1024)는 끈다.
+   핀조명이 바로 위에 있어 상판 실루엣이 바닥에 '딱딱한 타원(스티커)'으로 그려지고,
+   상판을 그림자 맵에서 빼면 상판 위 소품 그림자가 바닥까지 새어 점박이로 떨어졌다.
+   바닥 접지 그림자는 다단 가우시안 페더 contactShadow(2겹)가 자연스럽게 맡는다. */
+/* 고정구 자체의 은은한 웜 글로우 (과장된 블룸 아님 · 소프트GPU는 glowSprite가 스스로 끈다) */
+glowSprite(KTBL_A.x,6.84,KTBL_A.z-0.35,1.5,0.30); glowSprite(KTBL_B.x,6.86,KTBL_B.z-0.15,1.5,0.30); glowSprite(KREC.x,6.89,KREC.z+0.75,1.5,0.28);
 
 /* ====================================================================
    5) 정면 아치 벽 (14m × 7m) + 브론즈 프레임 아치문 + VIP 명패
@@ -4887,7 +4966,7 @@ function kingsFlowerBowl(s,parent,x,y,z){
   pv.set(sl.x,sl.y+BOTTLE.neckTop*sl.s,sl.z); m4.compose(pv,q,sc); caps.setMatrixAt(i,m4);
  });
  bodies.instanceMatrix.needsUpdate=true; caps.instanceMatrix.needsUpdate=true;
- bodies.castShadow=false; caps.castShadow=false;
+ bodies.castShadow=true; caps.castShadow=true;
  bodies.userData.infoKey="mineral"; caps.userData.infoKey="mineral";
  scene.add(bodies); scene.add(caps); clickTargets.push(bodies,caps);
 })();
@@ -4916,7 +4995,7 @@ function kingsArmchair(c,matA,matB){
   var cap=new T.Mesh(new T.CylinderGeometry(0.025,0.022,CAP_H,12),MAT.brass); cap.position.set(fx,CAP_H/2,fz); g.add(cap);
  });
  /* 하부 시트 베이스 + 도톰한 둥근 좌방석 쿠션 */
- var base=new T.Mesh(new T.CylinderGeometry(0.325,0.295,0.11,24),MD); base.position.y=0.345; base.castShadow=false; g.add(base);
+ var base=new T.Mesh(new T.CylinderGeometry(0.325,0.295,0.11,24),MD); base.position.y=0.345; base.castShadow=true; g.add(base);
  kingsSoftDisc(0.345,0.16,MA,g,0,0.385,0.02);
  /* 반원형 곡선 배럴/쉘 등받이 (horseshoe ExtrudeGeometry) + 둥근 상단 롤 */
  var Ro=0.45, Ri=0.355, a0=140*Math.PI/180, a1=400*Math.PI/180, sh=new T.Shape();
@@ -4925,7 +5004,7 @@ function kingsArmchair(c,matA,matB){
  sh.closePath();
  var sg=new T.ExtrudeGeometry(sh,{depth:0.50,bevelEnabled:true,bevelThickness:0.032,bevelSize:0.028,bevelSegments:3,curveSegments:22});
  sg.rotateX(Math.PI/2); sg.translate(0,0.532,0);
- var shell=new T.Mesh(sg,MA); shell.position.y=0.29; shell.castShadow=false; shell.receiveShadow=true; g.add(shell);
+ var shell=new T.Mesh(sg,MA); shell.position.y=0.29; shell.castShadow=true; shell.receiveShadow=true; g.add(shell);
  var rollG=new T.TorusGeometry((Ro+Ri)/2,0.052,8,44,a1-a0);
  rollG.rotateZ(a0); rollG.rotateX(Math.PI/2);
  var roll=new T.Mesh(rollG,MA); roll.position.y=0.842; roll.castShadow=false; g.add(roll);
@@ -5619,9 +5698,11 @@ function kingsFrame(dt){
  } else if(kingsEntry.phase==="entered"){
   /* 복도·외벽 쪽으로 다가가면 자동으로 열림 — 메인 홀 안쪽(입구 z=2.35)에 서면 닫힘
      v18 : 안↔밖 양방향 — 1차 문은 복도 안쪽 2.1m·거리 쪽 3.3m, 2차 중문은 홀 0.6m·복도 1.3m 앞에서 열림
-           (걸어서 나갈 때도 중문이 먼저 열리고, 밖에서 걸어 들어올 때도 두 문이 차례로 열린다) */
+           (걸어서 나갈 때도 중문이 먼저 열리고, 밖에서 걸어 들어올 때도 두 문이 차례로 열린다)
+     v20 : 매장 안에서 나갈 때 중문이 코앞(z 2.50 = 0.60m 전)에서야 열리던 것을 홀 쪽 경계 z>0.80(중문 2.30m 전)으로 넓혀
+           바깥 자동문처럼 여유 있게 미리 열린다. |x|<3.2(바깥문 기준과 같음) · 오벌 테이블·오륜미네랄 존(z<0)에서는 닫힘 유지 */
   var near1=(state.pos.z>4.30&&state.pos.z<9.70&&Math.abs(state.pos.x)<3.2);
-  var near2=(state.pos.z>2.50&&state.pos.z<4.40&&Math.abs(state.pos.x)<3.3);
+  var near2=(state.pos.z>0.80&&state.pos.z<4.40&&Math.abs(state.pos.x)<3.2);
   if(kingsEntry.hold!=null){ near1=!!kingsEntry.hold; near2=!!kingsEntry.hold; }
   kingsEntry.open=lerp(kingsEntry.open,near1?1:0,1-Math.pow(0.0016,dt));
   kingsEntry.open2=lerp(kingsEntry.open2,near2?1:0,1-Math.pow(0.0016,dt));
@@ -6148,7 +6229,7 @@ function kingsExitFloorAim(ray){
  if(!o||!d||d.y>-0.03) return false;
  var t=-o.y/d.y; if(!(t>0)||t>120) return false;
  var fx=o.x+d.x*t, fz=o.z+d.z*t;
- var reach=(typeof TAP_MAX!=="undefined"?TAP_MAX:7)+0.6;
+ var reach=(typeof TAP_MAX!=="undefined"?TAP_MAX:4.5)+0.6;
  return Math.hypot(fx-state.pos.x,fz-state.pos.z)<=reach;
 }
 function kingsExitClickable(ray, point){
@@ -6211,7 +6292,7 @@ window.__kingsShowroom.exitModal={
 };
 
 /* ==================== 2026-12-24 · v17/v18 : 바닥 탭(클릭) 이동 ====================
-   실내 바닥을 짧게 탭(모바일)·클릭(PC)하면 그 지점으로 천천히 걸어간다 (v18 : 0.75~1.60초 · v17 대비 약 40% 완화).
+   실내 바닥을 짧게 탭(모바일)·클릭(PC)하면 그 지점으로 천천히 걸어간다 (v20 : 최대 4.5m · 0.75~1.60초 · v18 5.4m/s 완화 유지).
      · 시선(yaw/pitch)은 건드리지 않는다 (어지럼증 방지)
      · 8px 넘게 끌거나 350ms 넘게 누르면 탭이 아니다 (드래그 = 기존 360° 시선 회전만)
      · 출구 문(kingsExitDoorTargets·kingsExitInnerHit) · VIP 아치/문(kingsArchTargets·kingsVipDoorTargets) ·
@@ -6220,7 +6301,7 @@ window.__kingsShowroom.exitModal={
        막힌 곳·경계 밖을 누르면 갈 수 있는 가장 가까운 지점에서 멈춘다
      · 입장 연출(kingsEntry.phase !== "entered") 중에는 비활성
      · 조이스틱/WASD/구역 탭/팝업(안내 패널·출구 팝업·VIP 잠금) 열림 시 취소 */
-var TAP_MAX=7, TAP_SPEED=5.4;   /* v18 : 한 번에 최대 7m · 소요 시간 = 거리/속도 (0.75~1.60초) — v17 9m/s 대비 약 40% 완화 */
+var TAP_MAX=4.5, TAP_SPEED=5.4;   /* v20 : 한 번에 최대 4.5m(7m→4.5m · 4.5/5.4≈0.83초) · 소요 시간 = clamp(거리/속도, 0.75, 1.60) — v18 5.4m/s 완화 유지 */
 var tapMove=null, tapRipple=null;
 var tapDown={x:0,y:0,t:0};
 var tapRingMat=new T.MeshBasicMaterial({color:0xe9d7ae,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false});
